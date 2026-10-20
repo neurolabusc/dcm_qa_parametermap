@@ -11,6 +11,7 @@ DICOM [Parametric Map](https://dicom.nema.org/medical/dicom/current/output/chtml
 - `pm_3ch_tworwvm` — two mappings per frame; only the first defines the channel.
 - `pm_3ch_implicit` — Implicit VR Little Endian.
 - `pm_3ch_temporal` — 2 time points (+100) × 3 channels, `TemporalPositionIndex` in the dimension index; one 4D file per channel.
+- `pm_3ch_stack` — `StackID`/`InStackPositionNumber` in the dimension index (Part 17 example style); stack position must not be split twice.
 
 `Ref/` reports `"Manufacturer": "Hitachi"` (`pm_3ch_perframeiop` and `pm_3ch_implicit` report none; implicit VR does not descend into that sequence): the top-level vendor `test` is unrecognized, so dcm2niix falls back to highdicom's nested `ContributingEquipmentSequence` Manufacturer "Highdicom…", whose `HI` prefix matches Hitachi. This is a known mis-detection, not part of the Parametric Map fix.
 

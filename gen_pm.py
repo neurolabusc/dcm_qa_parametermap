@@ -43,7 +43,7 @@ def mapping(label, unit, hi):
                                  value_range=(0.0, hi), slope=1.0, intercept=0.0)
 
 
-def write(name, series_number, channels, lut_dim=False, perframe_iop=False, two_rwvm=False, implicit=False, temporal=False):
+def write(name, series_number, channels, lut_dim=False, perframe_iop=False, two_rwvm=False, implicit=False, temporal=False, stack=False):
     # voxel = channel value + slice index, so channel mixing and slice order both show in the output
     values = np.stack([np.stack([np.full((4, 4), v + k, np.float32) for k in range(NSLICE)])
                        for _, _, v in channels], axis=-1)
@@ -96,6 +96,18 @@ def write(name, series_number, channels, lut_dim=False, perframe_iop=False, two_
         pm.PerFrameFunctionalGroupsSequence = Sequence(new)
         pm.NumberOfFrames = len(new)
         pm.FloatPixelData = np.concatenate([px, px + 100]).astype(np.float32).tobytes()
+    if stack:  # StackID/InStackPositionNumber as in the DICOM Part 17 Parametric Map example
+        for p in (0x00209056, 0x00209057):
+            item = Dataset()
+            item.DimensionIndexPointer = p
+            item.FunctionalGroupPointer = 0x00209111
+            pm.DimensionIndexSequence.append(item)
+        for f in pm.PerFrameFunctionalGroupsSequence:
+            fc = f.FrameContentSequence[0]
+            k = int(fc.DimensionIndexValues)
+            fc.StackID = "1"
+            fc.InStackPositionNumber = k
+            fc.DimensionIndexValues = [k, 1, k]
     if implicit:  # implicit VR: dcm2niix must recognize the nested sequences without VR codes
         pm.file_meta.TransferSyntaxUID = ImplicitVRLittleEndian
     pm.save_as(os.path.join("In", name + ".dcm"), enforce_file_format=True)
@@ -110,3 +122,4 @@ if __name__ == "__main__":
     write("pm_3ch_tworwvm", 6, CHANNELS, two_rwvm=True)
     write("pm_3ch_implicit", 7, CHANNELS, implicit=True)
     write("pm_3ch_temporal", 8, CHANNELS, temporal=True)
+    write("pm_3ch_stack", 9, CHANNELS, stack=True)
