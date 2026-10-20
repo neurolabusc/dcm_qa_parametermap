@@ -1,0 +1,22 @@
+{
+	"Manufacturer": "Hitachi",
+	"ManufacturersModelName": "highdicom",
+	"InstitutionalDepartmentName": "None",
+	"DeviceSerialNumber": "1",
+	"SoftwareVersions": "0.28.1",
+	"ProtocolName": "pm_3ch_lutdim",
+	"ImageType": ["DERIVED", "PRIMARY", "VOLUME", "QUANTITY"],
+	"RawImage": false,
+	"SeriesNumber": 3,
+	"SliceThickness": 3,
+	"SpacingBetweenSlices": 3,
+	"ImageOrientationPatientDICOM": [
+		1,
+		0,
+		0,
+		0,
+		1,
+		0	],
+	"ConversionSoftware": "dcm2niix",
+	"ConversionSoftwareVersion": "v1.0.20261011"
+}

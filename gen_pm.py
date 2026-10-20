@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Write Parametric Map test DICOMs to In/ (dcm2niix issue 1041).
+
+Requires pydicom 3 and highdicom 0.28.1. UIDs are random, so outputs are
+not byte-reproducible: regenerating In/ also requires regenerating Ref/.
+"""
+import os
+import numpy as np
+from pydicom.dataset import Dataset, FileMetaDataset
+from pydicom.uid import ExplicitVRLittleEndian, MRImageStorage, generate_uid
+from highdicom.pm import ParametricMap, RealWorldValueMapping
+from highdicom.sr import CodedConcept
+
+CHANNELS = [("T2STAR", "ms", 80.0), ("UT2STAR", "ms", 5.0), ("S0", "1", 1000.0)]
+NSLICE = 3
+
+study, series, frame = generate_uid(), generate_uid(), generate_uid()
+sources = []
+for k in range(NSLICE):
+    ds = Dataset()
+    ds.file_meta = FileMetaDataset()
+    ds.file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    ds.SOPClassUID, ds.SOPInstanceUID = MRImageStorage, generate_uid()
+    ds.StudyInstanceUID, ds.SeriesInstanceUID, ds.FrameOfReferenceUID = study, series, frame
+    ds.Modality, ds.PatientID, ds.PatientName, ds.PatientSex = "MR", "1", "Test^Patient", "O"
+    ds.PatientBirthDate = ds.AccessionNumber = ds.ReferringPhysicianName = ""
+    ds.StudyDate, ds.StudyTime = "20260101", "120000"
+    ds.StudyID, ds.SeriesNumber, ds.InstanceNumber = "1", 1, k + 1
+    ds.ImagePositionPatient, ds.ImageOrientationPatient = [0, 0, 3 * k], [1, 0, 0, 0, 1, 0]
+    ds.PixelSpacing, ds.SliceThickness = [1, 1], 3
+    ds.Rows = ds.Columns = 4
+    ds.SamplesPerPixel, ds.PhotometricInterpretation = 1, "MONOCHROME2"
+    ds.BitsAllocated, ds.BitsStored, ds.HighBit, ds.PixelRepresentation = 16, 16, 15, 0
+    ds.PixelData = np.zeros((4, 4), np.uint16).tobytes()
+    sources.append(ds)
+
+
+def mapping(label, unit, hi):
+    return RealWorldValueMapping(lut_label=label, lut_explanation=label,
+                                 unit=CodedConcept(unit, "UCUM", unit),
+                                 value_range=(0.0, hi), slope=1.0, intercept=0.0)
+
+
+def write(name, series_number, channels, lut_dim=False):
+    # voxel = channel value + slice index, so channel mixing and slice order both show in the output
+    values = np.stack([np.stack([np.full((4, 4), v + k, np.float32) for k in range(NSLICE)])
+                       for _, _, v in channels], axis=-1)
+    mappings = [[mapping(lbl, u, 2 * v + NSLICE)] for lbl, u, v in channels]
+    if len(channels) == 1:  # highdicom wants a 3D array with a flat mapping list
+        values, mappings = values[..., 0], mappings[0]
+    pm = ParametricMap(
+        source_images=sources, pixel_array=values,
+        real_world_value_mappings=mappings,
+        series_instance_uid=generate_uid(), series_number=series_number, sop_instance_uid=generate_uid(),
+        instance_number=1, manufacturer="test", manufacturer_model_name="test", software_versions="1",
+        device_serial_number="1", contains_recognizable_visual_features=False,
+        window_center=500.0, window_width=1000.0)
+    pm.Laterality = ""  # Type 2C in General Series; highdicom omits it
+    pm.ProtocolName = name
+    if lut_dim:  # index channels by LUTLabel as well as position
+        item = Dataset()
+        item.DimensionIndexPointer = 0x00409210
+        item.FunctionalGroupPointer = 0x00409096
+        pm.DimensionIndexSequence.append(item)
+        labels = [c[0] for c in channels]
+        for f in pm.PerFrameFunctionalGroupsSequence:
+            ch = labels.index(f.RealWorldValueMappingSequence[0].LUTLabel) + 1
+            f.FrameContentSequence[0].DimensionIndexValues = [int(f.FrameContentSequence[0].DimensionIndexValues), ch]
+    pm.save_as(os.path.join("In", name + ".dcm"))
+
+
+if __name__ == "__main__":
+    os.makedirs("In", exist_ok=True)
+    write("pm_3ch", 2, CHANNELS)
+    write("pm_3ch_lutdim", 3, CHANNELS, lut_dim=True)
+    write("pm_1ch", 4, CHANNELS[:1])
