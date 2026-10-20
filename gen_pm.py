@@ -8,7 +8,8 @@ import copy
 import os
 import numpy as np
 from pydicom.dataset import Dataset, FileMetaDataset
-from pydicom.uid import ExplicitVRLittleEndian, MRImageStorage, generate_uid
+from pydicom.sequence import Sequence
+from pydicom.uid import ExplicitVRLittleEndian, ImplicitVRLittleEndian, MRImageStorage, generate_uid
 from highdicom.pm import ParametricMap, RealWorldValueMapping
 from highdicom.sr import CodedConcept
 
@@ -42,7 +43,7 @@ def mapping(label, unit, hi):
                                  value_range=(0.0, hi), slope=1.0, intercept=0.0)
 
 
-def write(name, series_number, channels, lut_dim=False, perframe_iop=False, two_rwvm=False):
+def write(name, series_number, channels, lut_dim=False, perframe_iop=False, two_rwvm=False, implicit=False, temporal=False):
     # voxel = channel value + slice index, so channel mixing and slice order both show in the output
     values = np.stack([np.stack([np.full((4, 4), v + k, np.float32) for k in range(NSLICE)])
                        for _, _, v in channels], axis=-1)
@@ -78,7 +79,26 @@ def write(name, series_number, channels, lut_dim=False, perframe_iop=False, two_
             alt = copy.deepcopy(f.RealWorldValueMappingSequence[0])
             alt.LUTLabel = alt.LUTLabel + "_U"
             f.RealWorldValueMappingSequence.append(alt)
-    pm.save_as(os.path.join("In", name + ".dcm"))
+    if temporal:  # second time point (+100) indexed by TemporalPositionIndex
+        frames, px = list(pm.PerFrameFunctionalGroupsSequence), pm.pixel_array
+        new = []
+        for t in (1, 2):
+            for f in frames:
+                g = copy.deepcopy(f)
+                fc = g.FrameContentSequence[0]
+                fc.TemporalPositionIndex = t
+                fc.DimensionIndexValues = [int(fc.DimensionIndexValues), t]
+                new.append(g)
+        item = Dataset()
+        item.DimensionIndexPointer = 0x00209128
+        item.FunctionalGroupPointer = 0x00209111
+        pm.DimensionIndexSequence.append(item)
+        pm.PerFrameFunctionalGroupsSequence = Sequence(new)
+        pm.NumberOfFrames = len(new)
+        pm.FloatPixelData = np.concatenate([px, px + 100]).astype(np.float32).tobytes()
+    if implicit:  # implicit VR: dcm2niix must recognize the nested sequences without VR codes
+        pm.file_meta.TransferSyntaxUID = ImplicitVRLittleEndian
+    pm.save_as(os.path.join("In", name + ".dcm"), enforce_file_format=True)
 
 
 if __name__ == "__main__":
@@ -88,3 +108,5 @@ if __name__ == "__main__":
     write("pm_1ch", 4, CHANNELS[:1])
     write("pm_3ch_perframeiop", 5, CHANNELS, perframe_iop=True)
     write("pm_3ch_tworwvm", 6, CHANNELS, two_rwvm=True)
+    write("pm_3ch_implicit", 7, CHANNELS, implicit=True)
+    write("pm_3ch_temporal", 8, CHANNELS, temporal=True)

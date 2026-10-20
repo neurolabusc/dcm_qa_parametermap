@@ -9,8 +9,10 @@ DICOM [Parametric Map](https://dicom.nema.org/medical/dicom/current/output/chtml
 - `pm_1ch` — single channel control; no suffix.
 - `pm_3ch_perframeiop` — orientation per frame instead of shared, vendor unknown (dimension-index record path, not the Hitachi fallback).
 - `pm_3ch_tworwvm` — two mappings per frame; only the first defines the channel.
+- `pm_3ch_implicit` — Implicit VR Little Endian.
+- `pm_3ch_temporal` — 2 time points (+100) × 3 channels, `TemporalPositionIndex` in the dimension index; one 4D file per channel.
 
-`Ref/` reports `"Manufacturer": "Hitachi"`: the top-level vendor `test` is unrecognized, so dcm2niix falls back to highdicom's nested `ContributingEquipmentSequence` Manufacturer "Highdicom…", whose `HI` prefix matches Hitachi. This is a known mis-detection, not part of the Parametric Map fix.
+`Ref/` reports `"Manufacturer": "Hitachi"` (`pm_3ch_perframeiop` and `pm_3ch_implicit` report none; implicit VR does not descend into that sequence): the top-level vendor `test` is unrecognized, so dcm2niix falls back to highdicom's nested `ContributingEquipmentSequence` Manufacturer "Highdicom…", whose `HI` prefix matches Hitachi. This is a known mis-detection, not part of the Parametric Map fix.
 
 UIDs are random, so rerunning `gen_pm.py` changes `In/` and requires regenerating `Ref/`.
 
