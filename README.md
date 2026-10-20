@@ -7,6 +7,8 @@ DICOM [Parametric Map](https://dicom.nema.org/medical/dicom/current/output/chtml
 - `pm_3ch` — 3 slices × 3 channels (`T2STAR`, `UT2STAR`, `S0`), dimension index on position only, as reported.
 - `pm_3ch_lutdim` — as `pm_3ch` with an added `LUTLabel` dimension index (the reporter's variant).
 - `pm_1ch` — single channel control; no suffix.
+- `pm_3ch_perframeiop` — orientation per frame instead of shared, vendor unknown (dimension-index record path, not the Hitachi fallback).
+- `pm_3ch_tworwvm` — two mappings per frame; only the first defines the channel.
 
 `Ref/` reports `"Manufacturer": "Hitachi"`: the top-level vendor `test` is unrecognized, so dcm2niix falls back to highdicom's nested `ContributingEquipmentSequence` Manufacturer "Highdicom…", whose `HI` prefix matches Hitachi. This is a known mis-detection, not part of the Parametric Map fix.
 

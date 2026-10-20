@@ -4,6 +4,7 @@
 Requires pydicom 3 and highdicom 0.28.1. UIDs are random, so outputs are
 not byte-reproducible: regenerating In/ also requires regenerating Ref/.
 """
+import copy
 import os
 import numpy as np
 from pydicom.dataset import Dataset, FileMetaDataset
@@ -41,7 +42,7 @@ def mapping(label, unit, hi):
                                  value_range=(0.0, hi), slope=1.0, intercept=0.0)
 
 
-def write(name, series_number, channels, lut_dim=False):
+def write(name, series_number, channels, lut_dim=False, perframe_iop=False, two_rwvm=False):
     # voxel = channel value + slice index, so channel mixing and slice order both show in the output
     values = np.stack([np.stack([np.full((4, 4), v + k, np.float32) for k in range(NSLICE)])
                        for _, _, v in channels], axis=-1)
@@ -66,6 +67,17 @@ def write(name, series_number, channels, lut_dim=False):
         for f in pm.PerFrameFunctionalGroupsSequence:
             ch = labels.index(f.RealWorldValueMappingSequence[0].LUTLabel) + 1
             f.FrameContentSequence[0].DimensionIndexValues = [int(f.FrameContentSequence[0].DimensionIndexValues), ch]
+    if perframe_iop:  # orientation per frame (follows position in each item); Acme keeps the vendor unknown, not Hitachi
+        shared = pm.SharedFunctionalGroupsSequence[0]
+        for f in pm.PerFrameFunctionalGroupsSequence:
+            f.PlaneOrientationSequence = copy.deepcopy(shared.PlaneOrientationSequence)
+        del shared.PlaneOrientationSequence
+        pm.ContributingEquipmentSequence[0].Manufacturer = "Acme"
+    if two_rwvm:  # a second mapping per frame must not count as another channel
+        for f in pm.PerFrameFunctionalGroupsSequence:
+            alt = copy.deepcopy(f.RealWorldValueMappingSequence[0])
+            alt.LUTLabel = alt.LUTLabel + "_U"
+            f.RealWorldValueMappingSequence.append(alt)
     pm.save_as(os.path.join("In", name + ".dcm"))
 
 
@@ -74,3 +86,5 @@ if __name__ == "__main__":
     write("pm_3ch", 2, CHANNELS)
     write("pm_3ch_lutdim", 3, CHANNELS, lut_dim=True)
     write("pm_1ch", 4, CHANNELS[:1])
+    write("pm_3ch_perframeiop", 5, CHANNELS, perframe_iop=True)
+    write("pm_3ch_tworwvm", 6, CHANNELS, two_rwvm=True)
